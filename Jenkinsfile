@@ -3,9 +3,8 @@ pipeline {
 
     environment {
         DOCKER_USER = 'shashankyadav18'
-        APP_NAME = 'task2-cicd-app'
-        IMAGE_TAG = "${DOCKER_USER}/${APP_NAME}:${BUILD_NUMBER}"
-        CONTAINER_PORT = '8085'
+        IMAGE_NAME = 'task2-cicd-app'
+        APP_VERSION = "v1.0.${BUILD_NUMBER}"
     }
 
     stages {
@@ -17,35 +16,29 @@ pipeline {
 
         stage('Build Image') {
             steps {
-                echo "Building ${IMAGE_TAG} with version v1.0.${BUILD_NUMBER}..."
-                bat "docker build --build-arg BUILD_VERSION=v1.0.${BUILD_NUMBER} -t ${IMAGE_TAG} ."
+                echo "Building ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER} with version ${APP_VERSION}..."
+                sh "docker build --build-arg APP_VERSION=${APP_VERSION} -t ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER} -t ${DOCKER_USER}/${IMAGE_NAME}:latest ."
             }
         }
 
         stage('Test & Health Check') {
             steps {
-                echo "Running unit tests and API health check..."
-                bat """
-                    docker run --rm ${IMAGE_TAG} npm test
-                    docker run -d --name test-${BUILD_NUMBER} -p 8086:3000 ${IMAGE_TAG}
-                    timeout /t 4 /nobreak > nul
-                    curl -f http://localhost:8086/health || exit /b 1
-                    docker rm -f test-${BUILD_NUMBER}
+                sh """
+                    docker run --rm ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER} npm test
+                    docker run -d --name test-container -p 8086:8080 ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
+                    sleep 5
+                    curl -f http://localhost:8086/health
                 """
             }
         }
 
         stage('Push to Docker Hub') {
             steps {
-                withCredentials([usernamePassword(
-                    credentialsId: 'dockerhub-creds',
-                    usernameVariable: 'DH_USER',
-                    passwordVariable: 'DH_PASS'
-                )]) {
-                    bat """
-                        echo %DH_PASS% | docker login -u %DH_USER% --password-stdin
-                        docker push ${IMAGE_TAG}
-                        docker logout
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds', usernameVariable: 'DOCKER_USERNAME', passwordVariable: 'DOCKER_PASSWORD')]) {
+                    sh """
+                        echo "\$DOCKER_PASSWORD" | docker login -u "\$DOCKER_USERNAME" --password-stdin
+                        docker push ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
+                        docker push ${DOCKER_USER}/${IMAGE_NAME}:latest
                     """
                 }
             }
@@ -53,10 +46,9 @@ pipeline {
 
         stage('Deploy') {
             steps {
-                echo "Deploying ${IMAGE_TAG} to port ${CONTAINER_PORT}..."
-                bat """
-                    docker rm -f ${APP_NAME} 2>nul || exit /b 0
-                    docker run -d --name ${APP_NAME} -p ${CONTAINER_PORT}:3000 ${IMAGE_TAG}
+                sh """
+                    docker rm -f task2-cicd-app || true
+                    docker run -d --name task2-cicd-app --restart unless-stopped -p 8085:8080 ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
                 """
             }
         }
@@ -64,11 +56,8 @@ pipeline {
 
     post {
         always {
-            bat "docker rm -f test-${BUILD_NUMBER} 2>nul || exit /b 0"
-            cleanWs()
-        }
-        success {
-            echo "Deployed! Open http://localhost:${CONTAINER_PORT} to see Build v1.0.${BUILD_NUMBER}."
+            sh "docker rm -f test-container || true"
+            sh "docker logout || true"
         }
     }
 }
