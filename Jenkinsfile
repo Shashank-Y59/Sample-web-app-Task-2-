@@ -25,7 +25,7 @@ pipeline {
             steps {
                 sh """
                     docker run --rm ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER} npm test
-                    docker run -d --name test-container -p 8086:8080 ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
+                    docker run -d --name test-container -p 8086:3000 ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
                     sleep 5
                     curl -f http://localhost:8086/health
                 """
@@ -48,7 +48,7 @@ pipeline {
             steps {
                 sh """
                     docker rm -f task2-cicd-app || true
-                    docker run -d --name task2-cicd-app --restart unless-stopped -p 8085:8080 ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
+                    docker run -d --name task2-cicd-app --restart unless-stopped -p 8085:3000 ${DOCKER_USER}/${IMAGE_NAME}:${BUILD_NUMBER}
                 """
             }
         }
