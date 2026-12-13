@@ -2,7 +2,7 @@ pipeline {
     agent any
 
     environment {
-        DOCKER_USER = 'YOUR_DOCKERHUB_USERNAME'
+        DOCKER_USER = 'shashankyadav18'
         APP_NAME = 'task2-cicd-app'
         IMAGE_TAG = "${DOCKER_USER}/${APP_NAME}:${BUILD_NUMBER}"
         CONTAINER_PORT = '8085'
